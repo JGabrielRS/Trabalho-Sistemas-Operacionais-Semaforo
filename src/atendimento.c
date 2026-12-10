@@ -83,6 +83,16 @@ int kbhit() {
     return bytes_waiting > 0;
 }
 
+int get_tempo(int* out){
+    FILE *fp = fopen("../demanda.txt", "r");
+    if (!fp) return 0; 
+
+    int ok = (fscanf(fp, "%d", out) == 1);
+    fclose(fp);
+    if(ok) unlink("../demanda.txt");
+    return ok;
+}
+
 char *args_cliente[] = {"build/cliente", NULL};
 void create_cliente(){
     pid_t id = fork();
@@ -98,12 +108,13 @@ void create_cliente(){
         exit(1);
     } else {
         struct cliente_f new_c;
-        srand(time(NULL));
         new_c.prioridade = rand() % 2;
         gettimeofday(&creation_client, NULL);
         new_c.hora_chegada = (creation_client.tv_sec - inicio_prog.tv_sec) * 1000 
         + (creation_client.tv_usec - inicio_prog.tv_usec) / 1000;
         new_c.pid = id;
+        while(!get_tempo(&(new_c.tempo)))
+            usleep(100);
         add_fila(new_c, &fila_clientes);
     }
 }
@@ -144,8 +155,8 @@ static void recepcionista(){
     }
     printf("Informe o valor de X: ");
     scanf("%d", &x);
+
     
-    int pid = 1;
     if (n == 0) {
         desativa_modo_canon();
         nao_mostra_input();
@@ -188,6 +199,7 @@ static void atendente() {
 }
 
 int main() {
+    srand(time(NULL));
     roda_analista();
 
     getcontext(&ctx_atend);
@@ -203,6 +215,5 @@ int main() {
     makecontext(&ctx_recep, (void (*)(void)) recepcionista, 0);
     
     swapcontext(&ctx_main, &ctx_recep);
-    
     return 0;
 }

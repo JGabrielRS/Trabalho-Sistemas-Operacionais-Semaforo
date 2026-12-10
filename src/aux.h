@@ -4,6 +4,7 @@ struct cliente_f{
     int pid;
     int hora_chegada;
     int prioridade;
+    int tempo;
 };
 
 struct no{
