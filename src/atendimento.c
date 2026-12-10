@@ -1,13 +1,28 @@
-//#include "../include/recepcao.h"
+#include <stdlib.h>
 #include <stdio.h>
 #include <locale.h>
+#include <sys/ucontext.h>
+#include <ucontext.h>
+#include <unistd.h>
 #include <termios.h>
 #include <sys/ioctl.h>
-#include <unistd.h>
 #include <time.h>
 #include <sys/time.h>
 #include <sys/types.h>
-#include <stdlib.h>
+
+#include "aux.h"
+#include "fila.h"
+
+#define STACK_SIZE 1048576
+
+static struct timeval inicio_prog, creation_client;
+static struct fila fila_clientes;
+
+static ucontext_t ctx_atend;
+static ucontext_t ctx_recep;
+static char stack_atend[STACK_SIZE];
+static char stack_recep[STACK_SIZE];
+static ucontext_t ctx_main;
 
 void define_idioma() {
     setlocale(LC_ALL, "pt_BR.UTF-8");
@@ -16,38 +31,38 @@ void define_idioma() {
 void desativa_modo_canon() {
     struct termios settings;
     int result;
-
+    
     result = tcgetattr(STDIN_FILENO, &settings);
     if (result < 0) {
-	printf("ERRO: O descritor de arquivo passado é inválido.\n");
-	return;
+        printf("ERRO: O descritor de arquivo passado é inválido.\n");
+        return;
     }
-
+    
     settings.c_lflag &= ~ICANON;
-
+    
     result = tcsetattr(STDIN_FILENO, TCSANOW, &settings);
     if (result < 0) {
-	printf("ERRO: Erro no tcsetattr.\n");
-	return;
+        printf("ERRO: Erro no tcsetattr.\n");
+        return;
     }
 }
 
 void nao_mostra_input() {
     struct termios settings;
     int result;
-
+    
     result = tcgetattr(STDIN_FILENO, &settings);
     if (result < 0) {
-	printf("ERRO: O descritor de arquivo passado é inválido.\n");
-	return;
+        printf("ERRO: O descritor de arquivo passado é inválido.\n");
+        return;
     }
-
+    
     settings.c_lflag &= ~ECHO;
-
+    
     result = tcsetattr(STDIN_FILENO, TCSANOW, &settings);
     if (result < 0) {
-	printf("ERRO: Erro no tcsetattr.\n");
-	return;
+        printf("ERRO: Erro no tcsetattr.\n");
+        return;
     }
 }
 
@@ -57,63 +72,10 @@ int kbhit() {
     return bytes_waiting > 0;
 }
 
-// TODO: transferir para outro arquivo
-struct cliente_f{
-    int pid;
-    int hora_chegada;
-    int prioridade;
-};
-
-struct no{
-    struct no* next;
-    struct cliente_f cf;
-};
-
-struct fila{
-    struct no* ini;
-    struct no* fim;
-};
-
-void add_fila(struct cliente_f cf, struct fila *f) {
-    struct no *new_no = malloc(sizeof(struct no));
-    if (new_no == NULL) {
-        perror("Erro ao alocar nó");
-        exit(1);
-    }
-    new_no->next = NULL;
-    new_no->cf = cf;
-
-    if (f->fim != NULL) {
-        f->fim->next = new_no;
-    } else {
-        f->ini = new_no;
-    }
-    f->fim = new_no;
-}
-
-struct cliente_f next_fila(struct fila *f) {
-    struct cliente_f retorno = {0};
-    if (f->ini == NULL) {
-        printf("ERRO: A fila está vazia.\n");
-        return retorno;
-    }
-    struct no *temp = f->ini;
-    retorno = temp->cf;
-    f->ini = temp->next;
-    if (f->ini == NULL) {
-        f->fim = NULL;
-    }
-    free(temp);
-    return retorno;
-}
-
-static struct timeval inicio_prog, creation_client;
-static struct fila fila_clientes;
-
 char *args[] = {"./cliente", NULL};
 void create_cliente(int PID){
     pid_t id = fork();
-
+    
     if(id < 0){
         perror("Erro no fork");
         exit(1);
@@ -129,52 +91,72 @@ void create_cliente(int PID){
         new_c.prioridade = rand() % 2;
         gettimeofday(&creation_client, NULL);
         new_c.hora_chegada = (creation_client.tv_sec - inicio_prog.tv_sec) * 1000 
-            + (creation_client.tv_usec - inicio_prog.tv_usec) / 1000;
+        + (creation_client.tv_usec - inicio_prog.tv_usec) / 1000;
         new_c.pid = PID;
         add_fila(new_c, &fila_clientes);
     }
 }
 
-void start_reception(){
+static void recepcionista(){
     define_idioma();
     gettimeofday(&inicio_prog, NULL);
-
+    
     int n, x;
     int cnt = 1;
     printf("ATENDIMENTO\n\n");
     printf("Informe o valor de N: ");
     scanf("%d", &n);
     if (n < 0) {
-	printf("ERRO: N deve possuir um valor não-negativo.\n");
-	return;
+        printf("ERRO: N deve possuir um valor não-negativo.\n");
+        return;
     }
     printf("Informe o valor de X: ");
     scanf("%d", &x);
-
+    
     int pid = 1;
     if (n == 0) {
-    desativa_modo_canon();
-    nao_mostra_input();
-    int run = 1;
-    while (run) {
-        printf("%d\n", cnt++);
-        sleep(1);
-        while (kbhit()) {
-        char pressed = getchar();
-        if (pressed == 's') run = 0;
+        desativa_modo_canon();
+        nao_mostra_input();
+        int run = 1;
+        while (run) {
+            printf("%d\n", cnt++);
+            sleep(1);
+            while (kbhit()) {
+                char pressed = getchar();
+                if (pressed == 's') run = 0;
+            }
+            create_cliente(pid++);
         }
-        create_cliente(pid++);
-    }
     } else while (n > 0) {
         int lim = n;
         if(n > 10) lim = 10;
-        for(int i = 0; i < lim; i++)
-            create_cliente(pid++);
+        for(int i = 0; i < lim; i++) create_cliente(pid++);
         n -= lim;
+        swapcontext(&ctx_recep, &ctx_atend);
     }
 }
 
+static void atendente() {
+    // if (empty_fila(&fila_clientes)) return;
+    // struct cliente_f c = next_fila(&fila_clientes);
+    swapcontext(&ctx_atend, &ctx_recep);
+}
+
 int main() {
-    start_reception();
+    
+    getcontext(&ctx_atend);
+    ctx_atend.uc_stack.ss_sp = stack_atend;
+    ctx_atend.uc_stack.ss_size = sizeof(stack_atend);
+    ctx_atend.uc_link = &ctx_main;
+    makecontext(&ctx_atend, (void (*)(void)) atendente, 0);
+        
+    getcontext(&ctx_recep);
+    ctx_recep.uc_stack.ss_sp = stack_recep;
+    ctx_recep.uc_stack.ss_size = sizeof(stack_recep);
+    ctx_recep.uc_link = &ctx_main;
+    makecontext(&ctx_recep, (void (*)(void)) recepcionista, 0);
+    
+    swapcontext(&ctx_main, &ctx_recep);
+    
     return 0;
 }

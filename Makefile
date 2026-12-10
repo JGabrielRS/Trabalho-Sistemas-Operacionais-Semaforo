@@ -14,7 +14,7 @@ all: atendimento analista controlador cliente
 atendimento: src/atendimento.c
 	@mkdir -p build
 	$(CC) $(CPPFLAGS) $(CFLAGS) \
-		src/atendimento.c \
+		src/atendimento.c src/aux.h src/fila.h src/fila.c \
 		-o build/atendimento
 
 analista: src/analista.c src/logger.c include/logger.h
