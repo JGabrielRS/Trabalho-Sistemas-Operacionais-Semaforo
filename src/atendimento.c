@@ -4,7 +4,9 @@
 #include <termios.h>
 #include <sys/ioctl.h>
 #include <unistd.h>
+#include <time.h>
 #include <sys/time.h>
+#include <sys/types.h>
 #include <stdlib.h>
 
 void define_idioma() {
@@ -14,9 +16,8 @@ void define_idioma() {
 void desativa_modo_canon() {
     struct termios settings;
     int result;
-    int stdin_desc = fileno(stdin);
 
-    result = tcgetattr(stdin_desc, &settings);
+    result = tcgetattr(STDIN_FILENO, &settings);
     if (result < 0) {
 	printf("ERRO: O descritor de arquivo passado é inválido.\n");
 	return;
@@ -24,7 +25,7 @@ void desativa_modo_canon() {
 
     settings.c_lflag &= ~ICANON;
 
-    result = tcsetattr(stdin_desc, TCSANOW, &settings);
+    result = tcsetattr(STDIN_FILENO, TCSANOW, &settings);
     if (result < 0) {
 	printf("ERRO: Erro no tcsetattr.\n");
 	return;
@@ -34,9 +35,8 @@ void desativa_modo_canon() {
 void nao_mostra_input() {
     struct termios settings;
     int result;
-    int stdin_desc = fileno(stdin);
 
-    result = tcgetattr(stdin_desc, &settings);
+    result = tcgetattr(STDIN_FILENO, &settings);
     if (result < 0) {
 	printf("ERRO: O descritor de arquivo passado é inválido.\n");
 	return;
@@ -44,7 +44,7 @@ void nao_mostra_input() {
 
     settings.c_lflag &= ~ECHO;
 
-    result = tcsetattr(stdin_desc, TCSANOW, &settings);
+    result = tcsetattr(STDIN_FILENO, TCSANOW, &settings);
     if (result < 0) {
 	printf("ERRO: Erro no tcsetattr.\n");
 	return;
@@ -53,8 +53,7 @@ void nao_mostra_input() {
 
 int kbhit() {
     int bytes_waiting;
-    int stdin_desc = fileno(stdin);
-    ioctl(stdin_desc, FIONREAD, &bytes_waiting);
+    ioctl(STDIN_FILENO, FIONREAD, &bytes_waiting);
     return bytes_waiting > 0;
 }
 
@@ -121,7 +120,7 @@ void create_cliente(int PID){
     }
     
     if(id == 0){
-        execv("../cliente", args);
+        execv("build/cliente", args);
         perror("Erro no execv");
         exit(1);
     } else {
@@ -173,4 +172,9 @@ void start_reception(){
             create_cliente(pid++);
         n -= lim;
     }
+}
+
+int main() {
+    start_reception();
+    return 0;
 }

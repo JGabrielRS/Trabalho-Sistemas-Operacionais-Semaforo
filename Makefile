@@ -1,26 +1,43 @@
 CC = gcc
 
-CFLAGS = -Wall -Wextra -Wpedantic -std=c11 -g
+CFLAGS = -Wall -Wextra -Wpedantic -g
 CPPFLAGS = -Iinclude
 LDLIBS = -pthread -lrt
 
 .PHONY: all test clean
 
-all: analista controlador
+run: all
+	build/atendimento
+
+all: atendimento analista controlador cliente
+
+atendimento: src/atendimento.c
+	@mkdir -p build
+	$(CC) $(CPPFLAGS) $(CFLAGS) \
+		src/atendimento.c \
+		-o build/atendimento
 
 analista: src/analista.c src/logger.c include/logger.h
+	@mkdir -p build
 	$(CC) $(CPPFLAGS) $(CFLAGS) \
 		src/analista.c src/logger.c \
-		-o analista $(LDLIBS)
+		-o build/analista $(LDLIBS)
 
 controlador: tests/test_controlador.c src/logger.c include/logger.h analista
+	@mkdir -p build
 	$(CC) $(CPPFLAGS) $(CFLAGS) \
 		tests/test_controlador.c src/logger.c \
-		-o controlador $(LDLIBS)
+		-o build/controlador $(LDLIBS)
+
+cliente: src/cliente.c
+	@mkdir -p build
+	$(CC) $(CPPFLAGS) $(CFLAGS) \
+		src/cliente.c \
+		-o build/cliente
 
 test: controlador
 	rm -f lng.txt lng.txt.tmp
-	./controlador
+	build/controlador
 
 clean:
-	rm -f analista controlador lng.txt lng.txt.tmp
+	rm -rf build/ lng.txt lng.txt.tmp demanda.txt
