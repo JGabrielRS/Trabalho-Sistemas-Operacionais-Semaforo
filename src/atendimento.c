@@ -84,7 +84,7 @@ int kbhit() {
 }
 
 char *args_cliente[] = {"build/cliente", NULL};
-void create_cliente(int PID){
+void create_cliente(){
     pid_t id = fork();
     
     if(id < 0){
@@ -103,7 +103,7 @@ void create_cliente(int PID){
         gettimeofday(&creation_client, NULL);
         new_c.hora_chegada = (creation_client.tv_sec - inicio_prog.tv_sec) * 1000 
         + (creation_client.tv_usec - inicio_prog.tv_usec) / 1000;
-        new_c.pid = PID;
+        new_c.pid = id;
         add_fila(new_c, &fila_clientes);
     }
 }
@@ -157,13 +157,13 @@ static void recepcionista(){
                 char pressed = getchar();
                 if (pressed == 's') run = 0;
             }
-            for (int i = 0; i < 10; i++) create_cliente(pid++);
+            for (int i = 0; i < 10; i++) create_cliente();
             swapcontext(&ctx_recep, &ctx_atend);
         }
     } else while (n > 0) {
         int lim = n;
         if(n > 10) lim = 10;
-        for(int i = 0; i < lim; i++) create_cliente(pid++);
+        for(int i = 0; i < lim; i++) create_cliente();
         n -= lim;
         swapcontext(&ctx_recep, &ctx_atend);
     }
