@@ -1,7 +1,7 @@
 CC = gcc
 
 CFLAGS = -Wall -Wextra -Wpedantic -g
-CPPFLAGS = -Iinclude
+CPPFLAGS = -Isrc
 LDLIBS = -pthread -lrt
 
 .PHONY: all test clean
@@ -17,13 +17,13 @@ atendimento: src/atendimento.c
 		src/atendimento.c src/aux.h src/fila.h src/fila.c \
 		-o build/atendimento
 
-analista: src/analista.c src/logger.c include/logger.h
+analista: src/analista.c src/logger.c src/logger.h
 	@mkdir -p build
 	$(CC) $(CPPFLAGS) $(CFLAGS) \
 		src/analista.c src/logger.c \
 		-o build/analista $(LDLIBS)
 
-controlador: tests/test_controlador.c src/logger.c include/logger.h analista
+controlador: tests/test_controlador.c src/logger.c src/logger.h analista
 	@mkdir -p build
 	$(CC) $(CPPFLAGS) $(CFLAGS) \
 		tests/test_controlador.c src/logger.c \
