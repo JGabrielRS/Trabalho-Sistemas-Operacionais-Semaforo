@@ -84,12 +84,12 @@ int kbhit() {
 }
 
 int get_tempo(int* out){
-    FILE *fp = fopen("../demanda.txt", "r");
+    FILE *fp = fopen("demanda.txt", "r");
     if (!fp) return 0; 
 
     int ok = (fscanf(fp, "%d", out) == 1);
     fclose(fp);
-    if(ok) unlink("../demanda.txt");
+    if(ok) unlink("demanda.txt");
     return ok;
 }
 
@@ -113,8 +113,8 @@ void create_cliente(){
         new_c.hora_chegada = (creation_client.tv_sec - inicio_prog.tv_sec) * 1000 
         + (creation_client.tv_usec - inicio_prog.tv_usec) / 1000;
         new_c.pid = id;
-        while(!get_tempo(&(new_c.tempo)))
-            usleep(100);
+        while(!get_tempo(&(new_c.tempo)));
+            usleep(10);
         add_fila(new_c, &fila_clientes);
     }
 }
@@ -137,6 +137,8 @@ void roda_analista(){
     }
 }
 
+int x;
+
 static void recepcionista(){
     define_idioma();
     gettimeofday(&inicio_prog, NULL);
@@ -144,7 +146,7 @@ static void recepcionista(){
     sem_atend = sem_open("/sem_atend", O_CREAT, 0600, 0);
     sem_block = sem_open("/sem_block", O_CREAT, 0600, 0);
 
-    int n, x;
+    int n;
     int cnt = 1;
     printf("ATENDIMENTO\n\n");
     printf("Informe o valor de N: ");
@@ -168,12 +170,12 @@ static void recepcionista(){
                 char pressed = getchar();
                 if (pressed == 's') run = 0;
             }
-            for (int i = 0; i < 10; i++) create_cliente();
+            for (int i = 0; i < 3; i++) create_cliente();
             swapcontext(&ctx_recep, &ctx_atend);
         }
     } else while (n > 0) {
         int lim = n;
-        if(n > 10) lim = 10;
+        if(n > 3) lim = 3;
         for(int i = 0; i < lim; i++) create_cliente();
         n -= lim;
         swapcontext(&ctx_recep, &ctx_atend);
@@ -191,7 +193,14 @@ static void atendente() {
             fprintf(file_lng, "%d\n", c.pid);
             fclose(file_lng);
             sem_post(sem_block);
-            // TODO: calcula satisfação do cliente
+            // TODO: mudar o tipo de tempo
+            struct timeval atual;
+            gettimeofday(&atual, NULL);
+            int dif = (atual.tv_sec - inicio_prog.tv_sec) * 1000 
+            + (atual.tv_usec - inicio_prog.tv_usec) / 1000 - c.hora_chegada;
+            atendidos++;
+            if(dif <= (c.prioridade ? x / 2.0 : x))
+                satisfeitos++;
         }
         kill(pid_analista, SIGCONT);
         swapcontext(&ctx_atend, &ctx_recep);
@@ -215,5 +224,12 @@ int main() {
     makecontext(&ctx_recep, (void (*)(void)) recepcionista, 0);
     
     swapcontext(&ctx_main, &ctx_recep);
+    sleep(1);
+    double taxa_satisf = (atendidos > 0) ? ((double)satisfeitos / atendidos) : 0.0;
+
+    struct timeval fim;
+    gettimeofday(&fim, NULL);
+    int delta_t = (fim.tv_sec - inicio_prog.tv_sec) * 1000 + (fim.tv_usec - inicio_prog.tv_usec) / 1000;
+    printf("taxa de satisfação: %.1f%%, tempo de execucao: %dms\n", taxa_satisf * 100.0, delta_t);
     return 0;
 }
